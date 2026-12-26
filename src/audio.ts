@@ -6,10 +6,21 @@ export class Sound {
   private noise!: AudioBuffer;
   private lastBoom = 0;
 
-  /** Browsers only allow audio after a click or key press. */
+  /**
+   * Browsers only allow audio from inside a click, key press or lifted finger.
+   * Safe to call often: phones also stop audio after calls and app switches.
+   */
   unlock(): void {
-    if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
+    if (this.volume <= 0) return;
+    // iPhones otherwise silence web audio whenever the ring switch is off.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== 'playback') session.type = 'playback';
+    if (this.ctx) {
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => { /* not allowed yet: the next tap retries */ });
+      return;
+    }
     this.ctx = new AudioContext();
+    void this.ctx.resume().catch(() => {});
     const comp = this.ctx.createDynamicsCompressor();
     this.out = this.ctx.createGain();
     this.out.connect(comp).connect(this.ctx.destination);
@@ -20,7 +31,8 @@ export class Sound {
 
   private ready(): AudioContext | null {
     if (!this.ctx || this.volume <= 0 || this.ctx.state !== 'running') return null;
-    this.out.gain.value = this.volume;
+    // Phone speakers are small; the compressor after this catches the peaks.
+    this.out.gain.value = this.volume * 2.2;
     return this.ctx;
   }
 
@@ -52,6 +64,7 @@ export class Sound {
     this.lastBoom = c.currentTime;
     const size = Math.min(1, 0.45 + cells * 0.08);
     this.tone(130, 38, 0.3, 0.5 * size);
+    this.tone(420, 110, 0.16, 0.16 * size, 'triangle'); // the part a phone can play
     const step = Math.min(wave, 24);
     const f = 196 * 2 ** (([0, 3, 5, 7, 10][step % 5] + 12 * Math.floor(step / 5)) / 12);
     this.tone(f, f, 0.22, 0.12, 'triangle');

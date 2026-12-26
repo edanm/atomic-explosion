@@ -44,7 +44,10 @@ export class App {
     ui.append(this.menuEl, this.scoresEl, this.viewEl, this.barEl, this.cornerEl, this.toastEl);
     this.bindPointer();
     window.addEventListener('keydown', (e) => this.key(e));
-    window.addEventListener('pointerdown', () => this.sound.unlock());
+    // A finger touching down does not count as permission for audio, lifting it does.
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) {
+      window.addEventListener(type, () => this.sound.unlock(), { capture: true, passive: true });
+    }
     window.addEventListener('resize', () => this.layout());
     const loop = () => {
       requestAnimationFrame(loop);
@@ -231,6 +234,7 @@ export class App {
   private mute(): void {
     if (this.s.volume > 0) { this.mutedFrom = this.s.volume; this.s.volume = 0; } else this.s.volume = this.mutedFrom;
     this.changed();
+    this.sound.unlock();
   }
 
   private drawScores(): void {
